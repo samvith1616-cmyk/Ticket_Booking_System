@@ -28,6 +28,7 @@ def _refresh_key(user_id: str, refresh_token: str) -> str:
 
 @router.post("/signup", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 async def signup(body: UserCreate, db: AsyncSession = Depends(get_db)):
+    #check if anyone can set the role to whatever they need.
     existing = await db.execute(select(User).where(User.email == body.email))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Email already registered")
