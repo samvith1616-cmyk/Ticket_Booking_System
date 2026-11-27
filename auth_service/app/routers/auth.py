@@ -50,11 +50,11 @@ async def login(body: UserCreate, db: AsyncSession = Depends(get_db)):
 
     access_token = create_access_token(user.id, user.role.value)
     refresh_token = create_refresh_token(user.id, user.role.value)
-    #whitelist method to store the refresh token , safer thsn blacklisting if redis fails.
+    #whitelist method to store the refresh token , safer than blacklisting if redis fails.
     #key value pair can be userid and token , if we follow that approach then only one device can have a valid login session as redis stores the latest one,
-    #Can use the above mentioned architecture for banking application, here we use refresh token in key to allow multiple device login by same user.
+    #Can use the above mentioned architecture for banking application, here we use refresh token alongside userid in key to allow multiple device login by same user.
     await redis_client.set(
-        _refresh_key(str(user.id), refresh_token),
+        _refresh_key(str(user.id), refresh_token),#The key contains both the userID and refreshtoken concatinated as a string(since redis keys are strings)
         "valid",
         ex=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
     )

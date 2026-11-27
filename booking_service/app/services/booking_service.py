@@ -2,6 +2,9 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
+import logging
+
+logger = logging.getLogger(__name__)
 
 from app.models import EventSeat, VenueSeat, Booking, SeatStatus
 from app.services import lock_manager
@@ -36,9 +39,17 @@ async def reserve_seat(db: AsyncSession, event_id: uuid.UUID, seat_label: str, u
     if not locked:
         return False, "Seat was just taken by someone else"
 
-    event_seat.status = SeatStatus.held
-    event_seat.version += 1
-    await db.commit()
+    try:
+        event_seat.status = SeatStatus.held
+        event_seat.version += 1
+        await db.commit()
+    except Exception:
+        # Postgres write failed after we already won the Redis lock.
+        # Undo the lock now so the seat isn't dead for the full TTL.
+        logger.exception("Failed to persist hold for %s/%s", event_id, seat_label)
+        await db.rollback()
+        await lock_manager.release_lock(str(event_id), seat_label, user_id)
+        return False, "Could not reserve the seat, please try again"
 
     await publish_seat_update(str(event_id), seat_label, "held")
     return True, "Seat held for 10 minutes"
@@ -65,6 +76,10 @@ async def confirm_booking(db: AsyncSession, event_id: uuid.UUID, seat_label: str
 
 
 async def release_hold(db: AsyncSession, event_id: uuid.UUID, seat_label: str, user_id: str) -> tuple[bool, str]:
+    owner = await lock_manager.get_lock_owner(str(event_id), seat_label)
+    if owner != user_id:
+        return False, "You don't currently hold this seat"
+
     event_seat = await _get_event_seat(db, event_id, seat_label)
     if event_seat and event_seat.status == SeatStatus.held:
         event_seat.status = SeatStatus.available

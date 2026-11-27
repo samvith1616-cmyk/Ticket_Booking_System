@@ -1,0 +1,7 @@
+services:
+  auth-service:
+    ports:
+      - "8001:8000"
+  booking-service:
+    ports:
+      - "8002:8000"

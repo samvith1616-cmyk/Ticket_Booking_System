@@ -13,37 +13,42 @@ services:
   redis:
     image: redis:7
     command: redis-server --notify-keyspace-events Ex
-    # No host port published — only internal services need to reach Redis.
 
   auth-service:
-    build: ./auth-service
+    build: ./auth_service
     depends_on:
       - postgres
       - redis
     environment:
-      DATABASE_URL: ${DATABASE_URL}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB}
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       JWT_ALGORITHM: ${JWT_ALGORITHM}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES}
       REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS}
     volumes:
-      - ./auth-service/app:/app/app
+      - ./auth_service/app:/app/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-    # No "ports:" — not reachable from outside Docker, only from other containers.
 
   booking-service:
-    build: ./booking-service
+    build: ./booking_service
     depends_on:
       - postgres
       - redis
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB}
       REDIS_URL: redis://redis:6379/0
     volumes:
-      - ./booking-service/app:/app/app
+      - ./booking_service/app:/app/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-    # Also no "ports:" — same reasoning, gateway is the only public door.
 
   gateway:
     build: ./gateway
